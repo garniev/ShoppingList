@@ -12,6 +12,31 @@ async function controlledPage(page) {
   });
 }
 
+test('footer shows the active cache version on first visit and offline', async ({ page, context }) => {
+  await controlledPage(page);
+  const [cacheName] = await page.evaluate(() => caches.keys());
+  const version = `Version: ${cacheName.replace('shopping-list-', '')}`;
+  const footer = page.locator('.app-footer');
+  const title = footer.locator('.app-footer-title');
+  const label = footer.locator('#appVersion');
+  await expect(title).toHaveText('Shopping List');
+  await expect(label).toHaveText(version);
+  const bounds = await footer.boundingBox();
+  const titleBounds = await title.boundingBox();
+  const labelBounds = await label.boundingBox();
+  const appBounds = await page.locator('.app').boundingBox();
+  const controlsBounds = await page.locator('.view-controls').boundingBox();
+  expect(controlsBounds.x).toBe(appBounds.x);
+  expect(titleBounds.y + titleBounds.height).toBeLessThanOrEqual(labelBounds.y);
+  expect(labelBounds.x + labelBounds.width).toBeCloseTo(appBounds.x + appBounds.width, 0);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(page.viewportSize().height);
+  expect(bounds.y + bounds.height).toBeGreaterThan(page.viewportSize().height - 60);
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(label).toHaveText(version);
+});
+
 test('cached app works offline, persists edits and transfers files', async ({ page, context }) => {
   await controlledPage(page);
   await addItems(page, 'Milk');

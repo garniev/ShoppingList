@@ -1,4 +1,5 @@
-const CACHE_NAME = "shopping-list-v5";
+const CACHE_VERSION = "v6";
+const CACHE_NAME = `shopping-list-${CACHE_VERSION}`;
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -28,6 +29,12 @@ self.addEventListener("activate", (event) => {
     )
   );
   self.clients.claim();
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "GET_VERSION" && event.ports[0]) {
+    event.ports[0].postMessage({ version: CACHE_VERSION });
+  }
 });
 
 self.addEventListener("fetch", (event) => {

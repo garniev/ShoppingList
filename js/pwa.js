@@ -12,6 +12,27 @@ function registerServiceWorker() {
     return;
   }
 
+  const versionLabel = document.getElementById("appVersion");
+  function updateVersion() {
+    versionLabel.textContent = "Version: unavailable";
+    const controller = navigator.serviceWorker.controller;
+    if (!controller) {
+      return;
+    }
+
+    const channel = new MessageChannel();
+    channel.port1.onmessage = (event) => {
+      if (navigator.serviceWorker.controller === controller && typeof event.data?.version === "string") {
+        versionLabel.textContent = `Version: ${event.data.version}`;
+      }
+      channel.port1.close();
+    };
+    controller.postMessage({ type: "GET_VERSION" }, [channel.port2]);
+  }
+
+  navigator.serviceWorker.addEventListener("controllerchange", updateVersion);
+  updateVersion();
+
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch((error) => {
       console.error("Could not register service worker:", error);
