@@ -313,13 +313,17 @@ function getTaskInputLine(value, selectionStart, selectionEnd = selectionStart) 
   return { start, end, text: value.slice(start, end) };
 }
 
+function normalizeSuggestionSearch(text) {
+  return text.trim().toLocaleLowerCase("es").normalize("NFD").replace(/\p{M}/gu, "");
+}
+
 function getTaskSuggestions(query) {
-  const normalizedQuery = query.trim().toLocaleLowerCase("es");
+  const normalizedQuery = normalizeSuggestionSearch(query);
   if (!normalizedQuery) return [];
   const matches = new Map();
   tasks.forEach((task) => {
     const key = task.text.trim().toLocaleLowerCase("es");
-    if (!key.includes(normalizedQuery)) return;
+    if (!normalizeSuggestionSearch(task.text).includes(normalizedQuery)) return;
     const existing = matches.get(key);
     if (!existing || (existing.completed && !task.completed)) matches.set(key, task);
   });

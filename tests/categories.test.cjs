@@ -288,13 +288,16 @@ test("autocomplete matches substrings in both states and prefers pending duplica
     { id: "done", text: "Milk", completed: true },
     { id: "other", text: "Almond milk", completed: true },
     { id: "pending", text: " MILK ", completed: false },
-    { id: "accent", text: "Café", completed: false }
+    { id: "accent", text: "Café descafeinado", completed: false },
+    { id: "plain", text: "Cafe molido", completed: false }
   ]);
   assert.deepEqual(plain(app.run('getTaskSuggestions("  mIL  ").map(task => task.id)')), ["pending", "other"]);
   assert.deepEqual(plain(app.run('getTaskSuggestions(" ")')), []);
   assert.deepEqual(plain(app.run('getTaskSuggestions("missing")')), []);
-  assert.deepEqual(plain(app.run('getTaskSuggestions("cafe")')), []);
-  assert.deepEqual(plain(app.run('getTaskSuggestions("CAFÉ").map(task => task.id)')), ["accent"]);
+  assert.deepEqual(plain(app.run('getTaskSuggestions("cafe").map(task => task.id)')), ["accent", "plain"]);
+  assert.deepEqual(plain(app.run('getTaskSuggestions("CAFÉ").map(task => task.id)')), ["accent", "plain"]);
+  assert.deepEqual(plain(app.run('getTaskSuggestions("cafe\u0301").map(task => task.id)')), ["accent", "plain"]);
+  assert.deepEqual(plain(app.run('getTaskSuggestions("descafeinado").map(task => task.id)')), ["accent"]);
 });
 
 test("multiline submission adds repeated new names only once, including case and whitespace variants", () => {

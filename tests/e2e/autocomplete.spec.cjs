@@ -67,3 +67,15 @@ test('a pending match takes priority over a historical completed duplicate', asy
   await expect(app.locator('.task.completed')).toHaveCount(1);
   await expect(item(app, 'MILK').locator('.category-button')).toHaveText('Other');
 });
+
+test('unaccented input suggests and reactivates an accented item', async ({ app }) => {
+  await seed(app, [{ text: 'Café descafeinado', completed: true, category: 'Drinks' }]);
+  const input = app.getByRole('textbox', { name: 'Add items' });
+  await input.fill('cafe');
+  await app.getByRole('group', { name: 'Matching items' })
+    .getByRole('button', { name: 'Café descafeinado' }).click();
+  await expect(item(app, 'Café descafeinado')).toHaveAttribute('data-task-id', 'seed-0');
+  await expect(item(app, 'Café descafeinado').locator('.task-text')).toHaveAttribute('aria-pressed', 'false');
+  await expect(item(app, 'Café descafeinado').locator('.category-button')).toHaveText('Drinks');
+  await expect(input).toHaveValue('');
+});
