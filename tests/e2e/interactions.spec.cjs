@@ -43,6 +43,34 @@ test('both theme preferences survive reload', async ({ app }) => {
   await expect(app.locator('body')).not.toHaveClass(/light-mode/);
 });
 
+test('footer text contrasts with the background in both themes', async ({ app }) => {
+  const contrast = (foreground, background) => {
+    const luminance = color => {
+      const channels = color.match(/[\d.]+/g).slice(0, 3).map(Number).map(value => {
+        const normalized = value / 255;
+        return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+      });
+      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+    };
+    const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+    return (values[0] + 0.05) / (values[1] + 0.05);
+  };
+
+  for (const [color, background] of [
+    ['rgb(129, 129, 129)', 'rgb(17, 24, 39)'],
+    ['rgb(112, 112, 112)', 'rgb(244, 245, 247)']
+  ]) {
+    await expect(app.locator('.app-footer')).toHaveCSS('color', color);
+    await expect(app.locator('body')).toHaveCSS('background-color', background);
+    const actual = await app.evaluate(() => ({
+      foreground: getComputedStyle(document.querySelector('.app-footer')).color,
+      background: getComputedStyle(document.body).backgroundColor
+    }));
+    expect(contrast(actual.foreground, actual.background)).toBeGreaterThanOrEqual(4.5);
+    await app.getByRole('button', { name: 'Toggle theme' }).click();
+  }
+});
+
 test('scrolling keeps the form sticky and the layout fits the viewport', async ({ app }, testInfo) => {
   await seed(app, Array.from({ length: 45 }, (_, index) => ({
     text: `Item ${index}: fresh vegetables and fruit for the weekly shopping list`
