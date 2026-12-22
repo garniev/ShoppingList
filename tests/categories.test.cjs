@@ -240,6 +240,103 @@ function setup(initial = [], view = "list") {
 const item = (id, category, completed = false) => ({ id, text: `Item ${id}`, completed, ...(category === undefined ? {} : { category }) });
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test("sharing sends only names from the selected group in visible order", async () => {
+  for (const view of ["list", "categories"]) {
+    const app = setup([
+      item("z", "Dairy"), item("done-z", "Bakery", true),
+      item("a", "Bakery"), item("done-a", "Dairy", true), item("other")
+    ], view);
+    const original = app.snapshot();
+    const writes = app.writes.length;
+    const shared = [];
+    app.context.navigator.share = async (data) => shared.push(plain(data));
+    await app.run("shareList(false)");
+    await app.run("shareList(true)");
+    assert.deepEqual(shared, [
+      { text: view === "list" ? "Item z\nItem a\nItem other" : "Item a\nItem z\nItem other" },
+      { text: "Item done-z\nItem done-a" }
+    ]);
+    assert.deepEqual(app.snapshot(), original);
+    assert.equal(app.writes.length, writes);
+    assert.equal(app.document.activeElement, app.ids.transferMenuButton);
+  }
+});
+
+test("sharing copies names when native sharing is absent, unsupported or fails", async () => {
+  for (const mode of ["absent", "unsupported", "failure"]) {
+    const app = setup([item("z", "Dairy"), item("a", "Bakery"), item("done", null, true)]);
+    const copied = [];
+    app.context.navigator.clipboard = { writeText: async (text) => copied.push(text) };
+    if (mode !== "absent") {
+      app.context.navigator.share = async () => { throw new Error("Unavailable"); };
+      if (mode === "unsupported") app.context.navigator.canShare = () => false;
+    }
+    await app.run("shareList(false)");
+    assert.deepEqual(copied, ["Item z\nItem a"]);
+    assert.equal(app.ids.appStatus.textContent, "Item names copied to clipboard.");
+    assert.equal(app.ids.appStatus.hidden, false);
+  }
+});
+
+test("cancelling native sharing does not copy or report a failure", async () => {
+  const app = setup([item("milk")]);
+  app.context.navigator.share = async () => { throw Object.assign(new Error("Cancelled"), { name: "AbortError" }); };
+  app.context.navigator.clipboard = { writeText: async () => assert.fail("Must not copy on cancellation") };
+  await app.run("shareList(false)");
+  assert.equal(app.ids.appStatus.hidden, true);
+  assert.equal(app.consoleErrors.length, 0);
+  assert.equal(app.document.activeElement, app.ids.transferMenuButton);
+});
+
+test("sharing reports clipboard failures without changing items", async () => {
+  const app = setup([item("milk")]);
+  const original = app.snapshot();
+  app.context.navigator.clipboard = { writeText: async () => { throw new Error("Denied"); } };
+  await app.run("shareList(false)");
+  assert.match(app.ids.appStatus.textContent, /could not be shared or copied/);
+  assert.equal(app.ids.appStatus.hidden, false);
+  assert.deepEqual(app.snapshot(), original);
+  assert.equal(app.document.activeElement, app.ids.transferMenuButton);
+});
+
+test("share options exist only in nonempty section menus after changes and undo", async () => {
+  const app = setup();
+  const shares = () => app.ids.taskList.querySelectorAll("[data-action]")
+    .filter((option) => option.dataset.action === "share");
+  assert.equal(shares().length, 0);
+  assert.deepEqual(app.transferOptions.children.map((option) => option.textContent)
+    .filter((text) => text?.startsWith("Share")), []);
+  app.run('addTasks(["Milk"])');
+  assert.deepEqual(shares().map((option) => option.dataset.section), ["false"]);
+  assert.equal(shares()[0].textContent, "Share");
+  assert.deepEqual(shares()[0].parent.children.map((option) => option.textContent),
+    ["Sort", "Clean", "Share", "Check all", "Delete all"]);
+  assert.equal(Boolean(shares()[0].disabled), false);
+  const trigger = shares()[0].closest(".action-menu").querySelector(".action-menu-button");
+  const shared = [];
+  app.context.navigator.share = async (data) => shared.push(plain(data));
+  trigger.click();
+  app.ids.taskList.dispatch("click", { target: shares()[0] });
+  await app.run("Promise.resolve()");
+  assert.deepEqual(shared, [{ text: "Milk" }]);
+  assert.equal(app.document.activeElement, trigger);
+  assert.equal(trigger.attributes["aria-expanded"], "false");
+  app.run("setAllTasksCompleted(true)");
+  assert.deepEqual(shares().map((option) => option.dataset.section), ["true"]);
+  assert.equal(shares()[0].textContent, "Share");
+  assert.deepEqual(shares()[0].parent.children.map((option) => option.textContent),
+    ["Sort", "Clean", "Share", "Uncheck all", "Delete all"]);
+  assert.equal(Boolean(shares()[0].disabled), false);
+  app.run("undoCompletionChanges()");
+  assert.deepEqual(shares().map((option) => option.dataset.section), ["false"]);
+  app.run("deleteAllTasks(false)");
+  assert.equal(shares().length, 0);
+  app.context.navigator.share = async () => assert.fail("Must not share an empty group");
+  await app.run("shareList(false)");
+  assert.match(app.ids.appStatus.textContent, /no items to share/);
+});
+
 const envelope = (items = [], extra = {}) => ({
   format: "shopping-list", version: 1, exportedAt: "2026-10-31T12:34:56.000Z", items, ...extra
 });
@@ -1183,6 +1280,10 @@ test("nested transfer menu keyboard navigation, outside click and section menus 
   assert.equal(app.transferOptions.hidden, false);
   assert.equal(app.document.activeElement, app.ids.exportList);
   assert.equal(app.ids.transferMenuButton.attributes["aria-expanded"], "true");
+  app.ids.transferMenu.dispatch("keydown", { key: "ArrowDown" });
+  assert.equal(app.document.activeElement, app.ids.importList);
+  app.ids.transferMenu.dispatch("keydown", { key: "ArrowDown" });
+  assert.equal(app.document.activeElement, app.ids.exportList);
   app.ids.transferMenu.dispatch("keydown", { key: "ArrowUp" });
   assert.equal(app.document.activeElement, app.ids.importList);
   app.ids.transferMenu.dispatch("keydown", { key: "Home" });

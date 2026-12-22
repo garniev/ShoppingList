@@ -8,6 +8,7 @@ A simple progressive web app (PWA) for creating and organizing a shopping list. 
 - Get matching pending and completed items below the input as you type. Suggestions use the whole line at the cursor and ignore case. Selecting one returns it to pending without duplicating an existing pending item, preserves its category, and clears only that draft line. Use click, touch, or Tab then Enter to select; Escape dismisses suggestions. Enter in the input still inserts a new line.
 - Mark items as bought or pending, and delete them.
 - Undo bought/pending status changes, individually or in bulk, from the header's **⋮** menu.
+- Share pending or completed item names from each section's menu, or copy them if native sharing is unavailable.
 - Assign existing categories or create new ones.
 - Switch between list view and a view grouped by category.
 - Sort, remove duplicates, check or uncheck all, and delete all items in each section.
@@ -22,7 +23,15 @@ Open the **⋮** menu next to the theme button and choose **Undo changes** to un
 
 Undo does not reverse category changes, sorting, reordering, duplicate cleanup, deletion, creation or imports. Deleted items are never recovered, and new items are kept. The menu option is disabled when no status changes remain to undo. Restored statuses are saved normally, but undo history lasts only while the page is open and is cleared on reload.
 
-## Share a list
+## Share item names
+
+Open the **⋮** menu next to **To Buy** or **Bought** and choose **Share**, directly below **Clean**, to share the names in that section. Section menus only appear when their group contains items. Sharing options are not in the main header menu.
+
+Only names are shared, one per line, in the order shown in the current view. Categories, headings and other metadata are not included. Sharing does not change your list.
+
+The browser opens its native sharing menu where supported, letting you choose an available messaging or email app. Otherwise, or if sharing fails, the names are copied to the clipboard and a confirmation appears. Cancelling the sharing menu does not copy anything. If copying also fails, an error appears without changing your items. Native sharing and clipboard access require a secure context (HTTPS or localhost) and depend on browser support and permissions.
+
+## Export and import a list
 
 1. Open the **⋮** menu in the header, next to the theme button.
 2. Choose **Export list** to download a file named `shopping-list-YYYY-MM-DD.json`. It includes **every item**, pending and completed, with its category, regardless of the selected view.
@@ -88,13 +97,15 @@ npm run test:e2e:report
 | Empty state, multiline entry, duplicates, completion, deletion, bulk actions, storage warnings | `tasks.spec.cjs` | Desktop and mobile |
 | Matching suggestions, current draft line, reactivation, dismissal and keyboard selection | `autocomplete.spec.cjs` | Desktop and mobile; tap only on mobile |
 | Category creation, selection, normalization, removal, cancellation, grouping and saved view | `categories.spec.cjs` | Desktop and mobile |
-| JSON download/round-trip, merging, preview, cancellation, invalid files, size limit and failed writes | `transfer.spec.cjs` | Desktop and mobile |
+| Sharing names by status, clipboard fallback, JSON download/round-trip, merging, preview, cancellation, invalid files, size limit and failed writes | `transfer.spec.cjs` | Desktop and mobile |
 | Menus, keyboard, focus, theme, sticky form, viewport fit and dialog layout | `interactions.spec.cjs` | Desktop and mobile |
 | Native drag-and-drop, destination state, category restrictions and mouse hold | `interactions.spec.cjs` | Desktop only |
 | Tap selection and simulated touch-pointer hold/cancellation | Autocomplete and interactions specs | Mobile only |
 | Offline reload, local edits, offline files, navigation fallback, cache cleanup, manifest and simulated install events | `pwa.spec.cjs` | PWA Chromium only |
 
 Tests intentionally skip mouse-only gestures on mobile projects and touch-only interactions on desktop. Touch-pointer hold tests dispatch synthetic pointer events and are integration checks, not proof of native long-press behavior on a phone. WebKit keyboard tests use Option+Tab on macOS, where the default Tab behavior does not visit buttons. Exhaustive parsing, composition and stale-file-read cases remain in the unit suite.
+
+Name-sharing tests simulate native sharing and clipboard APIs to verify payloads, fallbacks and cancellation. Check the real system sharing menu and clipboard permissions manually on your target devices.
 
 The HTML report is written to `playwright-report/`. Failures retain screenshots, videos and traces in `test-results/`; the layout test also attaches desktop/mobile screenshots. To inspect a trace, run `npx playwright show-trace <path-to-trace.zip>`. Local runs have no retries; CI retries once and reports flaky results. Avoid arbitrary sleeps: use visible state, browser events and Playwright's retrying assertions. Gesture cancellation uses the controlled page clock.
 

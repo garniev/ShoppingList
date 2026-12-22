@@ -40,9 +40,11 @@ async function assignCategory(page, name, category) {
 }
 
 async function sectionAction(page, completed, action) {
-  await page.locator('.task-group-header').filter({ hasText: completed ? 'Bought (' : 'To Buy (' })
-    .getByRole('button', { name: 'More actions' }).click();
-  await page.getByRole('menuitem', { name: action, exact: true }).click();
+  const section = page.locator('.task-group-header').filter({ hasText: completed ? 'Bought (' : 'To Buy (' });
+  const trigger = section.getByRole('button', { name: 'More actions' });
+  await trigger.click();
+  await section.getByRole('menuitem', { name: action, exact: true }).click();
+  return trigger;
 }
 
 async function openTransfer(page, action) {

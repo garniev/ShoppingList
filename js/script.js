@@ -90,6 +90,39 @@ function showTransferStatus(message) {
   appStatus.hidden = false;
 }
 
+async function shareList(completed, trigger = transferMenuButton) {
+  cancelPendingPress();
+  closeActionMenus();
+  const text = getOrderedTasks()
+    .filter((task) => task.completed === completed)
+    .map((task) => task.text)
+    .join("\n");
+  try {
+    if (!text) {
+      showTransferStatus("There are no items to share in this group.");
+      return;
+    }
+    const data = { text };
+    if (typeof navigator.share === "function" &&
+      (typeof navigator.canShare !== "function" || navigator.canShare(data))) {
+      try {
+        await navigator.share(data);
+        showTransferStatus("List shared.");
+        return;
+      } catch (error) {
+        if (error.name === "AbortError") return;
+      }
+    }
+    await navigator.clipboard.writeText(text);
+    showTransferStatus("Item names copied to clipboard.");
+  } catch (error) {
+    showTransferStatus("The item names could not be shared or copied. Please try again.");
+    console.error("Could not share list:", error);
+  } finally {
+    (trigger.isConnected ? trigger : transferMenuButton).focus({ preventScroll: true });
+  }
+}
+
 function exportList() {
   closeActionMenus();
   let url;
@@ -545,6 +578,7 @@ function createActionMenu(section) {
   const actions = [
     ["Sort", "sort"],
     ["Clean", "clean"],
+    ["Share", "share"],
     [section ? "Uncheck all" : "Check all", section ? "uncheck-all" : "check-all"],
     ["Delete all", "delete-all"]
   ];
@@ -863,6 +897,9 @@ taskList.addEventListener("click", (event) => {
   const section = option.dataset.section === "true";
 
   switch (option.dataset.action) {
+    case "share":
+      shareList(section, option.closest(".action-menu").querySelector(".action-menu-button"));
+      break;
     case "sort":
       sortTasksAlphabetically(section);
       break;
