@@ -653,3 +653,9 @@ input:focus-visible {
   .task-list { grid-template-columns: minmax(0, 1fr); }
   .task-input { min-width: 0; }
 }
+
+.action-menu-options button:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: transparent;
+}

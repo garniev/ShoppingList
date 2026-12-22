@@ -7,6 +7,7 @@ A simple progressive web app (PWA) for creating and organizing a shopping list. 
 - Add one or more items; enter each item on a separate line.
 - Get matching pending and completed items below the input as you type. Suggestions use the whole line at the cursor and ignore case. Selecting one returns it to pending without duplicating an existing pending item, preserves its category, and clears only that draft line. Use click, touch, or Tab then Enter to select; Escape dismisses suggestions. Enter in the input still inserts a new line.
 - Mark items as bought or pending, and delete them.
+- Undo bought/pending status changes, individually or in bulk, from the header's **⋮** menu.
 - Assign existing categories or create new ones.
 - Switch between list view and a view grouped by category.
 - Sort, remove duplicates, check or uncheck all, and delete all items in each section.
@@ -14,6 +15,12 @@ A simple progressive web app (PWA) for creating and organizing a shopping list. 
 - Export all items and their categories to a JSON file, and import a shared list without replacing your existing items.
 - Switch between light and dark themes; preferences and items are saved in the browser.
 - Install the app in supported browsers and load cached resources offline using a service worker.
+
+## Undo status changes
+
+Open the **⋮** menu next to the theme button and choose **Undo changes** to undo the most recent bought/pending status change. Repeat to undo earlier changes in reverse order. Check/uncheck all counts as one action; only items whose status actually changed are restored. Reactivating an existing item by adding its name or selecting a suggestion, and dragging an item between sections, also records a status change.
+
+Undo does not reverse category changes, sorting, reordering, duplicate cleanup, deletion, creation or imports. Deleted items are never recovered, and new items are kept. The menu option is disabled when no status changes remain to undo. Restored statuses are saved normally, but undo history lasts only while the page is open and is cleared on reload.
 
 ## Share a list
 

@@ -65,7 +65,7 @@ test('merge preserves local data, deduplicates and is idempotent', async ({ app 
   await expect(app.locator('#importFeedback')).toContainText('Nothing new to import');
   await expect(app.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
   await app.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(app.getByRole('button', { name: 'Import or export list' })).toBeFocused();
+  await expect(app.getByRole('button', { name: 'List actions' })).toBeFocused();
 });
 
 test('cancel a preview or close with Escape without importing', async ({ app }) => {

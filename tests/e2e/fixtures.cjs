@@ -46,7 +46,7 @@ async function sectionAction(page, completed, action) {
 }
 
 async function openTransfer(page, action) {
-  await page.getByRole('button', { name: 'Import or export list' }).click();
+  await page.getByRole('button', { name: 'List actions' }).click();
   await page.getByRole('menuitem', { name: action, exact: true }).click();
 }
 
