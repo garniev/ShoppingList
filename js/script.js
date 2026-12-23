@@ -11,6 +11,7 @@ const categoryDialog = document.getElementById("categoryDialog");
 const categorySelect = document.getElementById("categorySelect");
 const newCategoryInput = document.getElementById("newCategory");
 const appStatus = document.getElementById("appStatus");
+const undoButton = document.getElementById("undoButton");
 const transferMenu = document.getElementById("transferMenu");
 const transferMenuButton = document.getElementById("transferMenuButton");
 const importDialog = document.getElementById("importDialog");
@@ -30,6 +31,38 @@ let importReadToken = 0;
 let suggestionContext = null;
 let composingTaskInput = false;
 let dismissedTaskQuery = null;
+let completionHistory = [];
+
+function changeTaskCompletion(task, completed, changes) {
+  if (task.completed === completed) return task;
+  if (!changes.has(task.id)) changes.set(task.id, task.completed);
+  return { ...task, completed };
+}
+
+function recordCompletionChanges(changes) {
+  if (changes.size) completionHistory.push(changes);
+}
+
+function updateUndoButton() {
+  const taskIds = new Set(tasks.map((task) => task.id));
+  completionHistory = completionHistory
+    .map((changes) => new Map([...changes].filter(([id]) => taskIds.has(id))))
+    .filter((changes) => changes.size);
+  undoButton.disabled = completionHistory.length === 0;
+}
+
+function undoCompletionChanges() {
+  const changes = completionHistory.pop();
+  if (!changes) return;
+  closeActionMenus();
+  tasks = tasks.map((task) => changes.has(task.id)
+    ? { ...task, completed: changes.get(task.id) } : task);
+  saveTasks();
+  renderTasks();
+  transferMenuButton.focus({ preventScroll: true });
+}
+
+undoButton.addEventListener("click", undoCompletionChanges);
 
 function loadView() {
   try {
@@ -55,6 +88,39 @@ function persistValue(key, value) {
 function showTransferStatus(message) {
   appStatus.textContent = message;
   appStatus.hidden = false;
+}
+
+async function shareList(completed, trigger = transferMenuButton) {
+  cancelPendingPress();
+  closeActionMenus();
+  const text = getOrderedTasks()
+    .filter((task) => task.completed === completed)
+    .map((task) => task.text)
+    .join("\n");
+  try {
+    if (!text) {
+      showTransferStatus("There are no items to share in this group.");
+      return;
+    }
+    const data = { text };
+    if (typeof navigator.share === "function" &&
+      (typeof navigator.canShare !== "function" || navigator.canShare(data))) {
+      try {
+        await navigator.share(data);
+        showTransferStatus("List shared.");
+        return;
+      } catch (error) {
+        if (error.name === "AbortError") return;
+      }
+    }
+    await navigator.clipboard.writeText(text);
+    showTransferStatus("Item names copied to clipboard.");
+  } catch (error) {
+    showTransferStatus("The item names could not be shared or copied. Please try again.");
+    console.error("Could not share list:", error);
+  } finally {
+    (trigger.isConnected ? trigger : transferMenuButton).focus({ preventScroll: true });
+  }
 }
 
 function exportList() {
@@ -167,7 +233,7 @@ importDialog.addEventListener("close", () => {
 // Support the standard arrow-key navigation pattern for the global menu.
 transferMenu.addEventListener("keydown", (event) => {
   const options = transferMenu.querySelector(".action-menu-options");
-  const buttons = [...options.querySelectorAll("button")];
+  const buttons = [...options.querySelectorAll("button")].filter((button) => !button.disabled);
   if (event.key === "Escape") {
     closeActionMenus();
     transferMenuButton.focus({ preventScroll: true });
@@ -274,15 +340,16 @@ function saveTasks() {
 }
 
 function addTasks(texts) {
+  const changes = new Map();
   texts.forEach((text) => {
     const normalizedText = text.trim().toLocaleLowerCase("es");
-    const existingTask = tasks.find(
+    const existingIndex = tasks.findIndex(
       (task) =>
         task.text.trim().toLocaleLowerCase("es") === normalizedText
     );
 
-    if (existingTask) {
-      existingTask.completed = false;
+    if (existingIndex !== -1) {
+      tasks[existingIndex] = changeTaskCompletion(tasks[existingIndex], false, changes);
       return;
     }
 
@@ -294,6 +361,7 @@ function addTasks(texts) {
     });
   });
 
+  recordCompletionChanges(changes);
   saveTasks();
   renderTasks();
 }
@@ -387,10 +455,12 @@ function selectTaskSuggestion(id) {
 
 function toggleTask(id) {
   const restoreFocus = document.activeElement?.closest(".task")?.dataset.taskId === id;
+  const changes = new Map();
   tasks = tasks.map((task) =>
-    task.id === id ? { ...task, completed: !task.completed } : task
+    task.id === id ? changeTaskCompletion(task, !task.completed, changes) : task
   );
 
+  recordCompletionChanges(changes);
   saveTasks();
   renderTasks();
   if (restoreFocus) {
@@ -459,9 +529,9 @@ function deleteAllTasks(section) {
 }
 
 function setAllTasksCompleted(completed) {
-  tasks = tasks.map((task) =>
-    task.completed === !completed ? { ...task, completed } : task
-  );
+  const changes = new Map();
+  tasks = tasks.map((task) => changeTaskCompletion(task, completed, changes));
+  recordCompletionChanges(changes);
   saveTasks();
   renderTasks();
 }
@@ -508,6 +578,7 @@ function createActionMenu(section) {
   const actions = [
     ["Sort", "sort"],
     ["Clean", "clean"],
+    ["Share", "share"],
     [section ? "Uncheck all" : "Check all", section ? "uncheck-all" : "check-all"],
     ["Delete all", "delete-all"]
   ];
@@ -567,10 +638,11 @@ function moveTask(draggedId, targetId, insertBefore) {
   const insertionIndex = insertBefore
     ? adjustedTargetIndex
     : adjustedTargetIndex + 1;
-  draggedTask.completed = targetTask.completed;
-  orderedTasks.splice(insertionIndex, 0, draggedTask);
+  const changes = new Map();
+  orderedTasks.splice(insertionIndex, 0, changeTaskCompletion(draggedTask, targetTask.completed, changes));
   tasks = orderedTasks;
 
+  recordCompletionChanges(changes);
   saveTasks();
   renderTasks();
 }
@@ -624,6 +696,7 @@ function setupLongPress(element, taskId) {
 
 function renderTasks() {
   cancelPendingPress();
+  updateUndoButton();
   updateTaskSuggestions();
   document.querySelectorAll("[data-view]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.view === currentView));
@@ -824,6 +897,9 @@ taskList.addEventListener("click", (event) => {
   const section = option.dataset.section === "true";
 
   switch (option.dataset.action) {
+    case "share":
+      shareList(section, option.closest(".action-menu").querySelector(".action-menu-button"));
+      break;
     case "sort":
       sortTasksAlphabetically(section);
       break;

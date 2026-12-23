@@ -1,8 +1,58 @@
 const {
-  test, expect, item, seed, openTransfer, downloadList, uploadList, exportData
+  test, expect, item, seed, sectionAction, openTransfer, downloadList, uploadList, exportData
 } = require('./fixtures.cjs');
 
 for (const view of ['List', 'Categories']) {
+  test(`share names from each group in ${view} view`, async ({ app }, testInfo) => {
+    await seed(app, [
+      { text: 'Milk', category: 'Dairy' }, { text: 'Bread', completed: true, category: 'Bakery' },
+      { text: 'Apple', category: 'Bakery' }, { text: 'Cheese', completed: true, category: 'Dairy' },
+      { text: 'Salt' }
+    ]);
+    await app.getByRole('button', { name: view, exact: true }).click();
+    const original = await app.evaluate(() => localStorage.getItem('task-done-items'));
+    await app.evaluate(() => {
+      window.sharedNames = [];
+      Object.defineProperty(navigator, 'share', {
+        configurable: true, value: async data => { window.sharedNames.push(data); }
+      });
+      Object.defineProperty(navigator, 'canShare', {
+        configurable: true, value: data => Object.keys(data).length === 1 && typeof data.text === 'string'
+      });
+    });
+    await app.getByRole('button', { name: 'List actions' }).click();
+    await expect(app.locator('#transferOptions').getByRole('menuitem', {
+      name: /Share/, includeHidden: true
+    })).toHaveCount(0);
+    await app.getByRole('button', { name: 'List actions' }).click();
+    for (const completed of [false, true]) {
+      const section = app.locator('.task-group-header').filter({ hasText: completed ? 'Bought (' : 'To Buy (' });
+      const trigger = section.getByRole('button', { name: 'More actions' });
+      await trigger.click();
+      await expect(section.getByRole('menuitem')).toHaveText([
+        'Sort', 'Clean', 'Share', completed ? 'Uncheck all' : 'Check all', 'Delete all'
+      ]);
+      const share = section.getByRole('menuitem', { name: 'Share', exact: true });
+      await share.scrollIntoViewIfNeeded();
+      await expect(share).toBeInViewport();
+      await expect(share).toBeEnabled();
+      await expect(app.getByRole('menuitem', { name: 'Share', exact: true })).toHaveCount(1);
+      expect(await section.locator('.action-menu-options button').evaluateAll(buttons => buttons.every(button =>
+        button.scrollWidth <= button.clientWidth))).toBe(true);
+      await testInfo.attach(`share-menu-${view}-${completed}`, { body: await app.screenshot(), contentType: 'image/png' });
+      await share.click();
+      await expect(app.locator('#appStatus')).toHaveText('List shared.');
+      await expect(trigger).toBeFocused();
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    }
+    expect(await app.evaluate(() => window.sharedNames)).toEqual([
+      { text: view === 'List' ? 'Milk\nApple\nSalt' : 'Apple\nMilk\nSalt' },
+      { text: 'Bread\nCheese' }
+    ]);
+    expect(await app.evaluate(() => localStorage.getItem('task-done-items'))).toBe(original);
+    await expect(app.locator('#transferOptions')).toBeHidden();
+  });
+
   test(`export every item in ${view} view and import the downloaded file`, async ({ app }) => {
     await seed(app, [
       { text: 'Milk', category: 'Dairy' }, { text: 'Bread', completed: true, category: 'Bakery' }
@@ -33,6 +83,92 @@ for (const view of ['List', 'Categories']) {
     await expect(item(app, 'Milk')).not.toHaveAttribute('data-task-id', 'seed-0');
   });
 }
+
+for (const mode of ['absent', 'unsupported', 'failure']) {
+  test(`sharing copies names when native sharing is ${mode}`, async ({ app }) => {
+    await seed(app, [{ text: 'Milk', category: 'Dairy' }, { text: 'Apple' }, { text: 'Bread', completed: true }]);
+    await app.evaluate(mode => {
+      window.copiedNames = [];
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true, value: { writeText: async text => { window.copiedNames.push(text); } }
+      });
+      Object.defineProperty(navigator, 'share', {
+        configurable: true, value: mode === 'absent' ? undefined : async () => {
+          throw new DOMException('Unavailable', 'NotAllowedError');
+        }
+      });
+      Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => mode !== 'unsupported' });
+    }, mode);
+    const trigger = await sectionAction(app, false, 'Share');
+    await expect(app.locator('#appStatus')).toHaveText('Item names copied to clipboard.');
+    expect(await app.evaluate(() => window.copiedNames)).toEqual(['Milk\nApple']);
+    await expect(trigger).toBeFocused();
+    const completedTrigger = await sectionAction(app, true, 'Share');
+    expect(await app.evaluate(() => window.copiedNames)).toEqual(['Milk\nApple', 'Bread']);
+    await expect(completedTrigger).toBeFocused();
+  });
+}
+
+test('cancelling sharing does not copy names or display an error', async ({ app }) => {
+  await seed(app, [{ text: 'Milk' }]);
+  await app.evaluate(() => {
+    window.copiedNames = [];
+    Object.defineProperty(navigator, 'share', {
+      configurable: true, value: async () => { throw new DOMException('Cancelled', 'AbortError'); }
+    });
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText: async text => { window.copiedNames.push(text); } }
+    });
+  });
+  const trigger = await sectionAction(app, false, 'Share');
+  await expect(trigger).toBeFocused();
+  await expect(app.locator('#appStatus')).toBeHidden();
+  expect(await app.evaluate(() => window.copiedNames)).toEqual([]);
+});
+
+test('sharing reports clipboard denial without changing items', async ({ app }) => {
+  await seed(app, [{ text: 'Milk' }]);
+  const original = await app.evaluate(() => localStorage.getItem('task-done-items'));
+  await app.evaluate(() => {
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText: async () => { throw new DOMException('Denied', 'NotAllowedError'); } }
+    });
+  });
+  const trigger = await sectionAction(app, false, 'Share');
+  await expect(app.locator('#appStatus')).toContainText('could not be shared or copied');
+  await expect(trigger).toBeFocused();
+  expect(await app.evaluate(() => localStorage.getItem('task-done-items'))).toBe(original);
+});
+
+test('share options exist only in nonempty section menus and return after undo', async ({ app }) => {
+  await app.getByRole('button', { name: 'List actions' }).click();
+  await expect(app.locator('#transferOptions button')).toHaveText(['Undo changes', 'Export list', 'Import list']);
+  await expect(app.locator('.task-group-header')).toHaveCount(0);
+  await seed(app, [{ text: 'Milk' }]);
+  const pending = app.locator('.task-group-header').filter({ hasText: 'To Buy (' });
+  const completed = app.locator('.task-group-header').filter({ hasText: 'Bought (' });
+  await expect(pending).toHaveCount(1);
+  await expect(completed).toHaveCount(0);
+  await pending.getByRole('button', { name: 'More actions' }).click();
+  await expect(pending.getByRole('menuitem', { name: 'Share', exact: true })).toBeEnabled();
+  await pending.getByRole('button', { name: 'More actions' }).click();
+  await item(app, 'Milk').getByRole('button', { name: 'Complete: Milk', exact: true }).click();
+  await expect(pending).toHaveCount(0);
+  await expect(completed).toHaveCount(1);
+  await completed.getByRole('button', { name: 'More actions' }).click();
+  await expect(completed.getByRole('menuitem', { name: 'Share', exact: true })).toBeEnabled();
+  await completed.getByRole('button', { name: 'More actions' }).click();
+  await openTransfer(app, 'Undo changes');
+  await expect(pending).toHaveCount(1);
+  await expect(completed).toHaveCount(0);
+  await pending.getByRole('button', { name: 'More actions' }).click();
+  await expect(pending.getByRole('menuitem', { name: 'Share', exact: true })).toBeEnabled();
+  await pending.getByRole('button', { name: 'More actions' }).click();
+  await sectionAction(app, false, 'Delete all');
+  await expect(app.locator('.task-group-header')).toHaveCount(0);
+});
 
 test('empty lists can also be exported', async ({ app }) => {
   const { data } = await downloadList(app);
@@ -65,7 +201,7 @@ test('merge preserves local data, deduplicates and is idempotent', async ({ app 
   await expect(app.locator('#importFeedback')).toContainText('Nothing new to import');
   await expect(app.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
   await app.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(app.getByRole('button', { name: 'Import or export list' })).toBeFocused();
+  await expect(app.getByRole('button', { name: 'List actions' })).toBeFocused();
 });
 
 test('cancel a preview or close with Escape without importing', async ({ app }) => {
