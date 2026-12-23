@@ -25,6 +25,9 @@ jobs:
     name: Playwright (Chromium, WebKit and mobile)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --init --ipc=host
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,8 +35,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --global-timeout=300000
       - name: Upload reports and failure artifacts
         if: always()
         uses: actions/upload-artifact@v4
