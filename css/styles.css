@@ -434,20 +434,21 @@ body.light-mode .task-input:focus {
   text-decoration: line-through;
 }
 
-.delete-button {
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 18px;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 6px;
-  transition: color 0.3s ease, background-color 0.3s ease;
+.item-menu .action-menu-button {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 20px;
 }
 
-.delete-button:hover {
+.item-menu [data-action="delete-item"] {
   color: #dc2626;
-  background: rgba(220, 38, 38, 0.1);
+}
+
+.task:has(.item-menu .action-menu-button[aria-expanded="true"]) {
+  position: relative;
+  z-index: 2;
 }
 
 .empty-state {
@@ -555,6 +556,8 @@ input:focus-visible {
   outline-offset: 3px;
 }
 
+#deleteDialog,
+#renameDialog,
 #categoryDialog,
 #importDialog {
   width: min(440px, calc(100% - 32px));
@@ -567,6 +570,8 @@ input:focus-visible {
   box-shadow: 0 24px 80px var(--shadow-color);
 }
 
+#deleteDialog::backdrop,
+#renameDialog::backdrop,
 #categoryDialog::backdrop,
 #importDialog::backdrop {
   background: rgba(0, 0, 0, 0.6);
@@ -628,6 +633,12 @@ input:focus-visible {
 .dialog-actions button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.dialog-actions #confirmDelete {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
 }
 
 #importDescription,

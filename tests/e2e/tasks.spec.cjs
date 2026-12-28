@@ -1,4 +1,4 @@
-const { test, expect, addItems, item, seed, sectionAction, assignCategory, openTransfer } = require('./fixtures.cjs');
+const { test, expect, addItems, item, seed, sectionAction, assignCategory, itemAction, openTransfer } = require('./fixtures.cjs');
 
 test('create multiline items, deduplicate and persist changes', async ({ app }) => {
   await expect(app.getByText('You have no items yet.')).toBeVisible();
@@ -11,9 +11,124 @@ test('create multiline items, deduplicate and persist changes', async ({ app }) 
   await addItems(app, 'MILK');
   await expect(app.locator('.task')).toHaveCount(2);
   await expect(item(app, 'Milk').locator('.task-text')).toHaveAttribute('aria-pressed', 'false');
-  await item(app, 'Bread').getByRole('button', { name: 'Delete item' }).click();
+  await itemAction(app, 'Bread', 'Delete item');
   await app.reload();
   await expect(app.locator('.task-text')).toHaveText(['Milk']);
+});
+
+test('open tabs receive additions without overwriting the first list', async ({ app, context }) => {
+  const second = await context.newPage();
+  await second.goto('/');
+  await addItems(app, 'Milk');
+  await expect(item(second, 'Milk')).toBeVisible();
+  await addItems(second, 'Bread');
+  await expect(app.locator('.task-text')).toHaveText(['Milk', 'Bread']);
+  await second.reload();
+  await expect(second.locator('.task-text')).toHaveText(['Milk', 'Bread']);
+});
+
+test('rename validates names and preserves identity, category, order and state', async ({ app }) => {
+  await seed(app, [{ text: 'Milc', completed: true, category: 'Dairy' }, { text: 'Bread' }]);
+  await itemAction(app, 'Milc', 'Rename');
+  const name = app.getByLabel('Item name', { exact: true });
+  await name.fill(' bread ');
+  await name.press('Enter');
+  await expect(name).toBeFocused();
+  expect(await name.evaluate(input => input.validationMessage)).toContain('already exists');
+  await name.fill(' Milk ');
+  await name.press('Enter');
+  await expect(app.getByRole('button', { name: 'Item actions: Milk', exact: true })).toBeFocused();
+  await app.reload();
+  expect(await app.evaluate(() => JSON.parse(localStorage.getItem('task-done-items')))).toEqual([
+    { id: 'seed-0', text: 'Milk', category: 'Dairy', completed: true },
+    { id: 'seed-1', text: 'Bread', category: null, completed: false }
+  ]);
+});
+
+test('section keyboard navigation, cancel bulk deletion and restore deletion focus', async ({ app }) => {
+  await addItems(app, 'Milk\nBread');
+  const menu = app.getByRole('button', { name: 'More actions' });
+  await menu.press('ArrowDown');
+  await expect(app.getByRole('menuitem', { name: 'Sort' })).toBeFocused();
+  await app.keyboard.press('End');
+  await expect(app.getByRole('menuitem', { name: 'Delete all' })).toBeFocused();
+  await app.keyboard.press('Enter');
+  const dialog = app.getByRole('dialog', { name: 'Delete all items', exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('2 pending items');
+  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(menu).toBeFocused();
+  await expect(app.locator('.task')).toHaveCount(2);
+  await itemAction(app, 'Milk', 'Delete item');
+  await expect(item(app, 'Bread').locator('.task-text')).toBeFocused();
+  await itemAction(app, 'Bread', 'Delete item');
+  await expect(app.getByRole('textbox', { name: 'Add items' })).toBeFocused();
+});
+
+test('item menus expose only two actions and support dismissal, keyboard and focus', async ({ app }, testInfo) => {
+  await addItems(app, 'Milk\nBread\nApples\nEggs\nRice\nBeans');
+  const card = item(app, 'Milk');
+  const trigger = card.getByRole('button', { name: 'Item actions: Milk', exact: true });
+  const size = await trigger.boundingBox();
+  expect(size.width).toBe(32);
+  expect(size.height).toBe(32);
+  await expect(card.getByRole('button')).toHaveCount(3);
+  await expect(card.getByRole('menuitem')).toHaveCount(0);
+  await trigger.click();
+  await expect(card.getByRole('menuitem')).toHaveText(['Rename', 'Delete item']);
+  await expect(card.locator('.task-text')).toHaveAttribute('aria-pressed', 'false');
+  await expect(card.getByRole('menu')).toBeInViewport();
+  expect(await card.getByRole('menuitem', { name: 'Delete item' }).evaluate(button => {
+    const bounds = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+  })).toBe(true);
+  await testInfo.attach('item-actions', { body: await app.screenshot(), contentType: 'image/png' });
+  await app.getByRole('heading', { name: 'Shopping List', exact: true }).click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await trigger.press('ArrowDown');
+  await expect(card.getByRole('menuitem', { name: 'Rename', exact: true })).toBeFocused();
+  await app.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  const otherTrigger = item(app, 'Bread').getByRole('button', { name: 'Item actions: Bread', exact: true });
+  await otherTrigger.press('ArrowDown');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(otherTrigger).toHaveAttribute('aria-expanded', 'true');
+  await trigger.press('ArrowDown');
+  await app.keyboard.press('Enter');
+  await expect(app.getByLabel('Item name', { exact: true })).toBeFocused();
+  await app.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(card.locator('.task-text')).toHaveAttribute('aria-pressed', 'false');
+  await trigger.press('ArrowDown');
+  await app.keyboard.press('End');
+  await expect(card.getByRole('menuitem', { name: 'Delete item' })).toBeFocused();
+  await app.keyboard.press('Enter');
+  const dialog = app.getByRole('dialog', { name: 'Delete item', exact: true });
+  await expect(dialog).toContainText('Delete "Milk"?');
+  await expect(card).toHaveCount(1);
+  await app.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(card).toHaveCount(1);
+  await itemAction(app, 'Milk', 'Delete item');
+  await expect(card).toHaveCount(0);
+  await expect(item(app, 'Bread').locator('.task-text')).toBeFocused();
+});
+
+test('delete modals fit the viewport and Escape cancels bulk deletion', async ({ app }, testInfo) => {
+  await addItems(app, 'Milk\nBread');
+  const trigger = app.getByRole('button', { name: 'More actions', exact: true });
+  await trigger.click();
+  await app.getByRole('menuitem', { name: 'Delete all', exact: true }).click();
+  const dialog = app.getByRole('dialog', { name: 'Delete all items', exact: true });
+  await expect(dialog).toBeInViewport();
+  await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toBeInViewport();
+  await testInfo.attach('delete-confirmation', { body: await app.screenshot(), contentType: 'image/png' });
+  await app.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(app.locator('.task')).toHaveCount(2);
 });
 
 test('blank submissions do nothing and Enter inserts a new line', async ({ app }) => {
@@ -71,7 +186,9 @@ test('storage failures show a warning instead of crashing', async ({ app }) => {
     };
   });
   await addItems(app, 'Milk');
-  await expect(app.getByRole('status')).toContainText('Changes could not be saved');
+  await expect(app.getByRole('alert')).toContainText('Changes could not be saved');
+  await app.getByRole('button', { name: 'Categories', exact: true }).click();
+  await expect(app.getByRole('alert')).toContainText('Changes could not be saved');
   await expect(item(app, 'Milk')).toBeVisible();
   await app.reload();
   await expect(app.locator('.task')).toHaveCount(0);
@@ -143,7 +260,7 @@ test('undo preserves categories, sorting, duplicate cleanup, deletions and the s
   await sectionAction(app, true, 'Clean');
   await assignCategory(app, 'Zucchini', 'Produce');
   await sectionAction(app, true, 'Sort');
-  await item(app, 'Apple').getByRole('button', { name: 'Delete item' }).click();
+  await itemAction(app, 'Apple', 'Delete item');
   await addItems(app, 'Eggs');
   await app.getByRole('button', { name: 'Categories', exact: true }).click();
   await openTransfer(app, 'Undo changes');
@@ -164,7 +281,7 @@ test('undo skips deleted actions and never brings back deleted items', async ({ 
   for (const name of ['Milk', 'Bread']) {
     await item(app, name).getByRole('button', { name: `Complete: ${name}`, exact: true }).click();
   }
-  await item(app, 'Bread').getByRole('button', { name: 'Delete item' }).click();
+  await itemAction(app, 'Bread', 'Delete item');
   await openTransfer(app, 'Undo changes');
   await expect(app.locator('.task-text')).toHaveText(['Milk']);
   await expect(app.locator('.task.completed')).toHaveCount(0);
@@ -181,7 +298,7 @@ test('excluded actions do not enable undo', async ({ app }) => {
   await assignCategory(app, 'Zucchini', 'Produce');
   await sectionAction(app, false, 'Sort');
   await sectionAction(app, false, 'Clean');
-  await item(app, 'Zucchini').getByRole('button', { name: 'Delete item' }).click();
+  await itemAction(app, 'Zucchini', 'Delete item');
   await app.getByRole('button', { name: 'Categories', exact: true }).click();
   await expect(undo).toBeDisabled();
   await sectionAction(app, false, 'Delete all');

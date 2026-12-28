@@ -6,16 +6,20 @@ A simple progressive web app (PWA) for creating and organizing a shopping list. 
 
 - Add one or more items; enter each item on a separate line.
 - Get matching pending and completed items below the input as you type. Suggestions use the whole line at the cursor and ignore case. Selecting one returns it to pending without duplicating an existing pending item, preserves its category, and clears only that draft line. Use click, touch, or Tab then Enter to select; Escape dismisses suggestions. Enter in the input still inserts a new line.
-- Mark items as bought or pending, and delete them.
+- Mark items as bought or pending. Open the vertical three-dot menu on an item to rename or delete it. Renaming preserves position, category and status; blank or duplicate names are rejected.
 - Undo bought/pending status changes, individually or in bulk, from the header's **⋮** menu.
 - Share pending or completed item names from each section's menu, or copy them if native sharing is unavailable.
 - Assign existing categories or create new ones.
 - Switch between list view and a view grouped by category.
-- Sort, remove duplicates, check or uncheck all, and delete all items in each section.
+- Sort, remove duplicates, check or uncheck all, and delete all items in each section. Single and bulk deletion use the same confirmation dialog, showing the item name or the section and item count. Cancel or Escape leaves the list unchanged; focus starts on Cancel. Bulk confirmation only removes the items selected when the dialog opened.
 - Reorder items using drag and drop.
 - Export all items and their categories to a JSON file, and import a shared list without replacing your existing items.
 - Switch between light and dark themes; preferences and items are saved in the browser.
 - Install the app in supported browsers and load cached resources offline using a service worker.
+
+Use the arrow keys, Home and End in the header, section or item menus; Escape returns focus to the menu button. Cancelling deletion returns focus to its menu button. Confirming deletion of an item moves focus to the next visible item, the previous one, or the entry field when the list is empty.
+
+Other tabs on the same origin pick up saved changes. If a tab cannot save its list, the warning stays visible across view changes and sharing. If another tab changes the stored list while yours has unsaved edits, export your edits before reloading. This is not collaborative editing or cross-device synchronization.
 
 ## Undo status changes
 
@@ -111,14 +115,18 @@ The HTML report is written to `playwright-report/`. Failures retain screenshots,
 
 GitHub Actions runs unit and browser tests as independent jobs on pushes and pull requests, so failures in either remain visible without preventing the other suite from running. Reports and failure artifacts are retained for 14 days. The browser job covers both engines, both mobile profiles and the PWA project, using two workers.
 
-**Manual checks:** install and launch the PWA on actual desktop/Android/iOS devices; check native touch holds and scrolling, downloads/file sharing and the on-screen keyboard. Emulated iPhone WebKit is not a real iPhone Safari session. Installation events are simulated, and cache cleanup is tested, but upgrading between two deployed app versions is not. These tests are not a complete accessibility audit or a remote synchronization test; the app stores data locally.
+**Manual checks:** install and launch the PWA on actual desktop/Android/iOS devices; check native touch holds and scrolling, downloads/file sharing and the on-screen keyboard. Emulated iPhone WebKit is not a real iPhone Safari session. Installation prompts are simulated. The upgrade test serves two app-shell and worker versions locally, installs the update, then verifies offline reload and retained items. Production deployment headers and physical devices still need checking.
 
 ## Project structure
 
 - `index.html`: interface structure and PWA resources.
 - `css/styles.css`: styles and themes.
 - `js/script.js`: shopping-list state, rendering, categories, and interactions.
+- `js/task-model.js`: grouping and rename rules independent of the DOM.
 - `js/list-transfer.js`: JSON export/import validation and merge planning.
+- `js/transfer-ui.js`: sharing, downloads and the import dialog, including preview state and event setup.
+- `js/autocomplete.js`: matching suggestions, cursor-line tracking, selection and input events.
+- `js/action-menus.js`: menu construction, keyboard navigation and dismissal.
 - `js/pwa.js`: theme, install prompt, service worker, and sticky-form behavior.
 - `sw.js`: resource caching and offline support.
 - `pwa/manifest.json`: PWA installation metadata.
@@ -127,3 +135,5 @@ GitHub Actions runs unit and browser tests as independent jobs on pushes and pul
 - `tests/e2e/`: Playwright fixtures and browser scenarios.
 - `playwright.config.cjs`: browser projects, isolation, server and reporting.
 - `.github/workflows/e2e.yml`: unit and browser CI jobs.
+
+The browser scripts use the existing shared global scope, not ES modules. `index.html` loads feature files with `defer` before `script.js`, which owns the task state and calls their initializers. Keep this loading order in the unit-test harness and include new files in the service worker's application shell. This split does not add a build step or runtime dependencies.
