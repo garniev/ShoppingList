@@ -44,7 +44,15 @@ async function sectionAction(page, completed, action) {
   const trigger = section.getByRole('button', { name: 'More actions' });
   await trigger.click();
   await section.getByRole('menuitem', { name: action, exact: true }).click();
+  if (action === 'Delete all') await page.locator('#confirmDelete').click();
   return trigger;
+}
+
+async function itemAction(page, name, action) {
+  const card = item(page, name);
+  await card.getByRole('button', { name: `Item actions: ${name}`, exact: true }).click();
+  await card.getByRole('menuitem', { name: action, exact: true }).click();
+  if (action === 'Delete item') await page.locator('#confirmDelete').click();
 }
 
 async function openTransfer(page, action) {
@@ -74,6 +82,6 @@ function exportData(items) {
 }
 
 module.exports = {
-  test, expect, addItems, item, seed, assignCategory, sectionAction, openTransfer,
+  test, expect, addItems, item, seed, assignCategory, itemAction, sectionAction, openTransfer,
   downloadList, uploadList, exportData
 };

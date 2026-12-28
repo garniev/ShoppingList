@@ -140,7 +140,8 @@ function setup(initial = [], view = "list") {
     "categoryDialog", "categorySelect", "newCategory", "appStatus", "categoryTaskName",
     "categoryForm", "cancelCategory", "transferMenu", "transferMenuButton", "exportList",
     "importList", "importDialog", "importFile", "importFeedback", "confirmImport",
-    "importForm", "cancelImport"]) {
+    "importForm", "cancelImport", "renameForm", "renameDialog", "cancelRename", "itemName", "saveWarning",
+    "deleteDialog", "deleteForm", "deleteTitle", "deleteDescription", "cancelDelete", "confirmDelete"]) {
     const tag = /Button$|Toggle$|^(exportList|importList|confirmImport|cancelImport|cancelCategory)$/.test(id)
       ? "button" : /Form$/.test(id) ? "form" : /Dialog$/.test(id) ? "dialog"
         : /Input$|^newCategory$|^importFile$/.test(id) ? "input"
@@ -149,6 +150,7 @@ function setup(initial = [], view = "list") {
     document.body.append(ids[id]);
   }
   ids.appStatus.hidden = true;
+  ids.saveWarning.hidden = true;
   ids.taskEntry.className = "task-entry";
   ids.taskEntry.append(ids.taskInput, ids.taskSuggestions);
   ids.taskForm.append(ids.taskEntry);
@@ -213,7 +215,7 @@ function setup(initial = [], view = "list") {
       return option;
     }
   });
-  for (const script of ["list-transfer.js", "pwa.js", "script.js"]) {
+  for (const script of ["task-model.js", "list-transfer.js", "transfer-ui.js", "autocomplete.js", "action-menus.js", "pwa.js", "script.js"]) {
     vm.runInContext(fs.readFileSync(require("node:path").join(__dirname, `../js/${script}`), "utf8"), context);
   }
   return {
@@ -240,6 +242,35 @@ function setup(initial = [], view = "list") {
 const item = (id, category, completed = false) => ({ id, text: `Item ${id}`, completed, ...(category === undefined ? {} : { category }) });
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test('delete confirmation cancels safely and only removes the selected IDs', () => {
+  const app = setup([item('1'), item('2', null, true)]);
+  app.run('requestDeletion("1", null, taskInput)');
+  assert.equal(app.ids.deleteDialog.open, true);
+  assert.equal(app.snapshot().length, 2);
+  assert.equal(app.document.activeElement, app.ids.cancelDelete);
+  app.ids.cancelDelete.click();
+  assert.equal(app.snapshot().length, 2);
+  app.run('requestDeletion(null, false, taskInput); addTasks(["New item"])');
+  app.ids.deleteForm.dispatch('submit');
+  assert.deepEqual(app.snapshot().map(task => task.text), ['Item 2', 'New item']);
+  app.run('requestDeletion("2", null, taskInput)');
+  app.ids.deleteForm.dispatch('submit');
+  assert.deepEqual(app.snapshot().map(task => task.text), ['New item']);
+});
+
+test('category groups stay contiguous when their names compare equally', () => {
+  const { groupItems, renameItem } = require('../js/task-model.js');
+  const items = [item('1', 'Cafe'), item('2', 'Café'), item('3', 'Cafe')];
+  const { ordered, pending } = groupItems(items, true);
+  assert.deepEqual(ordered.map(entry => entry.id), ['1', '3', '2']);
+  assert.equal(pending.get('Cafe').length, 2);
+  const renamed = renameItem(items, '2', '  Beans  ');
+  assert.deepEqual(renamed[1], { ...items[1], text: 'Beans' });
+  assert.equal(items[1].text, 'Item 2');
+  assert.throws(() => renameItem(items, '2', ' ITEM 1 '), /already exists/);
+  assert.throws(() => renameItem(items, '2', '  '), /Enter an item name/);
+});
 
 test("sharing sends only names from the selected group in visible order", async () => {
   for (const view of ["list", "categories"]) {
@@ -404,8 +435,8 @@ test("undo skips deleted items and keeps the existing storage warning behavior",
   app.run('localStorage.setItem = () => { throw new Error("Storage full"); }');
   app.ids.undoButton.click();
   assert.deepEqual(app.snapshot().map((task) => [task.id, task.completed]), [["first", false]]);
-  assert.equal(app.ids.appStatus.hidden, false);
-  assert.match(app.ids.appStatus.textContent, /Changes could not be saved/);
+  assert.equal(app.ids.saveWarning.hidden, false);
+  assert.match(app.ids.saveWarning.textContent, /Changes could not be saved/);
   assert.equal(app.ids.undoButton.disabled, true);
   app.run('toggleTask("first"); deleteAllTasks(true)');
   assert.deepEqual(app.snapshot(), []);
@@ -1143,8 +1174,8 @@ test("setItem failure is atomic, preserves dialog/preview and allows a successfu
   assert.equal(app.ids.confirmImport.disabled, false);
   assert.deepEqual(plain(app.run("pendingImport")), [item("new", null, true)]);
   assert.match(app.ids.importFeedback.textContent, /could not be saved.*Nothing was imported/);
-  assert.equal(app.ids.appStatus.hidden, false);
-  assert.match(app.ids.appStatus.textContent, /Changes could not be saved/);
+  assert.equal(app.ids.saveWarning.hidden, false);
+  assert.match(app.ids.saveWarning.textContent, /Changes could not be saved/);
   assert.equal(app.consoleErrors.length, 1);
   app.context.localStorage.setItem = setItem;
   app.confirm();

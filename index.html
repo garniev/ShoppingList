@@ -69,7 +69,31 @@
       <button type="button" data-view="categories" aria-pressed="false">Categories</button>
     </div>
     <p id="appStatus" role="status" hidden></p>
+    <p id="saveWarning" role="alert" hidden></p>
     <div id="taskList" class="task-list"></div>
+
+    <dialog id="renameDialog" aria-labelledby="renameTitle">
+      <form id="renameForm" class="category-form">
+        <h2 id="renameTitle">Rename item</h2>
+        <label for="itemName">Item name</label>
+        <input id="itemName" type="text" required autocomplete="off" />
+        <div class="dialog-actions">
+          <button id="cancelRename" type="button">Cancel</button>
+          <button type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="deleteDialog" aria-labelledby="deleteTitle" aria-describedby="deleteDescription">
+      <form id="deleteForm" class="category-form">
+        <h2 id="deleteTitle">Delete items</h2>
+        <p id="deleteDescription"></p>
+        <div class="dialog-actions">
+          <button id="cancelDelete" type="button">Cancel</button>
+          <button type="submit" id="confirmDelete">Delete</button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog id="categoryDialog" aria-labelledby="categoryTitle" aria-describedby="categoryTaskName">
       <form id="categoryForm" class="category-form">
@@ -101,7 +125,11 @@
     </dialog>
 
   </main>
+  <script src="js/task-model.js" defer></script>
   <script src="js/list-transfer.js" defer></script>
+  <script src="js/transfer-ui.js" defer></script>
+  <script src="js/autocomplete.js" defer></script>
+  <script src="js/action-menus.js" defer></script>
   <script src="js/pwa.js" defer></script>
   <script src="js/script.js" defer></script>
 </body>

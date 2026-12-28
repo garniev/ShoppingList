@@ -1,9 +1,13 @@
-const CACHE_NAME = "shopping-list-v7";
+const CACHE_NAME = "shopping-list-v8";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./css/styles.css",
+  "./js/task-model.js",
   "./js/list-transfer.js",
+  "./js/transfer-ui.js",
+  "./js/autocomplete.js",
+  "./js/action-menus.js",
   "./js/pwa.js",
   "./js/script.js",
   "./pwa/manifest.json",
